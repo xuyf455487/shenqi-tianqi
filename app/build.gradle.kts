@@ -11,8 +11,8 @@ android {
         applicationId = "com.shenqi.weather"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     buildTypes {
@@ -106,6 +106,9 @@ dependencies {
   implementation(libs.koin.androidx.compose)
   implementation(libs.koin.androidx.workmanager)
   implementation(libs.androidx.work.runtime.ktx)
+
+  // Drag-to-reorder city list
+  implementation(libs.reorderable)
 
   // Compose Material Icons
   implementation("androidx.compose.material:material-icons-core")

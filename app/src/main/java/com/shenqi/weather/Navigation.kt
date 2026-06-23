@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.shenqi.weather.ui.city.CityManagementScreen
 import com.shenqi.weather.ui.home.WeatherHomeScreen
+import com.shenqi.weather.ui.settings.PrivacyPolicyScreen
 import com.shenqi.weather.ui.settings.SettingsScreen
 import com.shenqi.weather.viewmodel.SettingsViewModel
 import com.shenqi.weather.viewmodel.WeatherViewModel
@@ -36,8 +37,12 @@ fun MainNavigation(viewModel: WeatherViewModel, settingsViewModel: SettingsViewM
           SettingsScreen(
               viewModel = settingsViewModel,
               onBackClick = { backStack.removeLastOrNull() },
-              onDataSourceChanged = { viewModel.refreshWeather() }
+              onDataSourceChanged = { viewModel.refreshWeather() },
+              onPrivacyClick = { backStack.add(PrivacyPolicy) }
           )
+        }
+        entry<PrivacyPolicy> {
+          PrivacyPolicyScreen(onBackClick = { backStack.removeLastOrNull() })
         }
       },
   )

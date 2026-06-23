@@ -42,6 +42,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBackClick: () -> Unit,
     onDataSourceChanged: () -> Unit = {},
+    onPrivacyClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -215,7 +216,16 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                if (settings.useCaiyun) "神奇天气 · 数据来自彩云天气" else "神奇天气 · 数据来自 Open-Meteo",
+                "隐私政策",
+                color = accent,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .clickable { onPrivacyClick() }
+                    .padding(8.dp)
+            )
+            Text(
+                if (settings.useCaiyun) "神奇天气 v1.2 · 数据来自彩云天气" else "神奇天气 v1.2 · 数据来自 Open-Meteo",
                 color = theme.textSecondary,
                 fontSize = 12.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally)

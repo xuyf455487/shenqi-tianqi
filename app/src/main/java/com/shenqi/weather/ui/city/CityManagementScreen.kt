@@ -19,8 +19,8 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.*
@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,8 @@ import com.shenqi.weather.viewmodel.SearchUiState
 import com.shenqi.weather.viewmodel.WeatherUiState
 import com.shenqi.weather.viewmodel.WeatherViewModel
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -240,6 +243,7 @@ fun CityManagementScreen(
                 Spacer(Modifier.height(16.dp))
 
                 SectionLabel("已添加城市", theme)
+                Text("按住右侧 ≡ 拖动排序", color = theme.textSecondary, fontSize = 11.sp)
                 Spacer(Modifier.height(12.dp))
                 when (val w = uiState) {
                     WeatherUiState.Loading -> CenterBox { CircularProgressIndicator(color = Color.White) }
@@ -247,35 +251,42 @@ fun CityManagementScreen(
                         Text("还没有添加城市，搜索一座城市开始吧", color = theme.textSecondary, fontSize = 14.sp)
                     }
                     is WeatherUiState.Success -> {
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(w.weatherList.size) { index ->
+                        val lazyListState = rememberLazyListState()
+                        val reorderState = rememberReorderableLazyListState(lazyListState) { from, to ->
+                            viewModel.reorderCities(from.index, to.index)
+                        }
+                        LazyColumn(
+                            state = lazyListState,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(w.weatherList.size, key = { w.weatherList[it].city.id }) { index ->
                                 val weather = w.weatherList[index]
-                                SavedCityCard(
-                                    weather = weather,
-                                    theme = theme,
-                                    canMoveUp = index > 0,
-                                    canMoveDown = index < w.weatherList.lastIndex,
-                                    onClick = {
-                                        viewModel.selectCity(index)
-                                        onBackClick()
-                                    },
-                                    onDeleteClick = { viewModel.deleteCity(weather.city) },
-                                    onMoveUp = { viewModel.moveCityUp(weather.city) },
-                                    onMoveDown = { viewModel.moveCityDown(weather.city) },
-                                    onShareClick = {
-                                        ShareHelper.shareWeather(
-                                            context,
-                                            buildShareText(
-                                                weather,
-                                                settings.tempLabel(weather.currentTemp),
-                                                settings.tempLabel(weather.feelsLike)
+                                ReorderableItem(reorderState, key = weather.city.id) { isDragging ->
+                                    SavedCityCard(
+                                        weather = weather,
+                                        theme = theme,
+                                        isDragging = isDragging,
+                                        onClick = {
+                                            viewModel.selectCity(index)
+                                            onBackClick()
+                                        },
+                                        onDeleteClick = { viewModel.deleteCity(weather.city) },
+                                        dragHandleModifier = Modifier.draggableHandle(),
+                                        onShareClick = {
+                                            ShareHelper.shareWeather(
+                                                context,
+                                                buildShareText(
+                                                    weather,
+                                                    settings.tempLabel(weather.currentTemp),
+                                                    settings.tempLabel(weather.feelsLike)
+                                                )
                                             )
-                                        )
-                                    },
-                                    onRetryClick = if (weather.isError) {
-                                        { viewModel.retryCity(weather.city) }
-                                    } else null
-                                )
+                                        },
+                                        onRetryClick = if (weather.isError) {
+                                            { viewModel.retryCity(weather.city) }
+                                        } else null
+                                    )
+                                }
                             }
                         }
                     }
@@ -370,12 +381,10 @@ private fun SearchResultCard(
 private fun SavedCityCard(
     weather: WeatherState,
     theme: WeatherColorScheme,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
+    isDragging: Boolean,
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    dragHandleModifier: Modifier,
     onShareClick: () -> Unit,
     onRetryClick: (() -> Unit)? = null
 ) {
@@ -383,13 +392,14 @@ private fun SavedCityCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (isDragging) 0.88f else 1f }
             .clip(RoundedCornerShape(22.dp))
             .background(cityTheme.bgGradient)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onShareClick
             )
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -419,14 +429,6 @@ private fun SavedCityCard(
                     modifier = Modifier.padding(end = 4.dp)
                 )
             }
-            Column {
-                IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "上移", tint = Color.White.copy(alpha = if (canMoveUp) 0.85f else 0.3f))
-                }
-                IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "下移", tint = Color.White.copy(alpha = if (canMoveDown) 0.85f else 0.3f))
-                }
-            }
             if (onRetryClick != null) {
                 Text(
                     "重试",
@@ -445,6 +447,12 @@ private fun SavedCityCard(
                     tint = Color.White.copy(alpha = 0.85f)
                 )
             }
+            Icon(
+                Icons.Default.DragHandle,
+                contentDescription = "拖动排序",
+                tint = Color.White.copy(alpha = 0.7f),
+                modifier = dragHandleModifier.padding(8.dp)
+            )
         }
     }
 }

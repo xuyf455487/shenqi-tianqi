@@ -193,6 +193,26 @@ class WeatherViewModel(
         reorderCity(city, +1)
     }
 
+    fun reorderCities(fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex) return
+        viewModelScope.launch {
+            val list = repository.savedCities.first().toMutableList()
+            if (fromIndex !in list.indices || toIndex !in list.indices) return@launch
+            val item = list.removeAt(fromIndex)
+            list.add(toIndex, item)
+            repository.saveCities(list)
+            val selectedCityId = when (val s = weatherUiState.value) {
+                is WeatherUiState.Success -> s.weatherList.getOrNull(_selectedIndex.value)?.city?.id
+                else -> null
+            }
+            selectedCityId?.let { id ->
+                val newIdx = list.indexOfFirst { it.id == id }.coerceAtLeast(0)
+                selectCity(newIdx)
+            }
+            refreshWeather()
+        }
+    }
+
     private fun reorderCity(city: CityResult, delta: Int) {
         viewModelScope.launch {
             val list = repository.savedCities.first().toMutableList()

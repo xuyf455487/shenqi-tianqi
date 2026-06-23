@@ -6,3 +6,4 @@ import kotlinx.serialization.Serializable
 @Serializable data object Home : NavKey
 @Serializable data object CityManagement : NavKey
 @Serializable data object Settings : NavKey
+@Serializable data object PrivacyPolicy : NavKey

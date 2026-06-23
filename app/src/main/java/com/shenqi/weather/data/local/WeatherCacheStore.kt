@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.glance.appwidget.updateAll
 import com.shenqi.weather.data.model.WeatherState
 import com.shenqi.weather.widget.WeatherWidget
+import com.shenqi.weather.widget.WeatherWidgetMedium
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -41,6 +42,7 @@ class WeatherCacheStore(private val context: Context) {
         }
         try {
             WeatherWidget().updateAll(context)
+            WeatherWidgetMedium().updateAll(context)
         } catch (_: Exception) { }
     }
 

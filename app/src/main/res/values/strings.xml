@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">神奇天气</string>
+    <string name="widget_medium_description">显示当前天气与未来 6 小时预报</string>
 </resources>

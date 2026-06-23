@@ -70,6 +70,7 @@ import com.shenqi.weather.ui.components.MiniWeatherIcon
 import com.shenqi.weather.ui.components.SkyBackground
 import com.shenqi.weather.ui.components.WeatherEffectsContainer
 import com.shenqi.weather.ui.components.WeatherIcon
+import com.shenqi.weather.ui.components.WeatherLoadingIndicator
 import com.shenqi.weather.ui.components.weatherIconType
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material.icons.filled.Share
@@ -100,7 +101,7 @@ fun WeatherHomeScreen(
         when (val state = uiState) {
             WeatherUiState.Loading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color.White)
+                    WeatherLoadingIndicator()
                 }
             }
 
