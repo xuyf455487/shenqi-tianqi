@@ -6,6 +6,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import com.shenqi.weather.data.model.CityResult
@@ -21,10 +22,6 @@ const val CURRENT_LOCATION_ID = -100L
 
 object LocationHelper {
 
-    /**
-     * 获取当前定位并反向地理编码为 CityResult。失败返回 null。
-     * 需调用方已获得定位权限。
-     */
     suspend fun getCurrentCity(context: Context): CityResult? {
         val loc = getLocation(context) ?: return null
         val (name, admin, country) = reverseGeocode(context, loc.latitude, loc.longitude)
@@ -42,7 +39,6 @@ object LocationHelper {
     private suspend fun getLocation(context: Context): Location? {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
 
-        // 1. 优先用最近一次已知位置（最快）
         val providers = listOf(
             LocationManager.GPS_PROVIDER,
             LocationManager.NETWORK_PROVIDER,
@@ -54,7 +50,6 @@ object LocationHelper {
             } catch (_: Exception) { }
         }
 
-        // 2. 否则请求一次新的定位，最多等待 8 秒
         return withTimeoutOrNull(8000) {
             suspendCancellableCoroutine { cont ->
                 val provider = when {
@@ -93,11 +88,26 @@ object LocationHelper {
     ): Triple<String?, String?, String?> = withContext(Dispatchers.IO) {
         try {
             val geocoder = Geocoder(context, Locale.getDefault())
-            @Suppress("DEPRECATION")
-            val list = geocoder.getFromLocation(lat, lon, 1)
-            val a = list?.firstOrNull()
-            val name = a?.locality ?: a?.subAdminArea ?: a?.adminArea
-            Triple(name, a?.adminArea, a?.countryName)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                suspendCancellableCoroutine { cont ->
+                    geocoder.getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<android.location.Address>) {
+                            val a = addresses.firstOrNull()
+                            val name = a?.locality ?: a?.subAdminArea ?: a?.adminArea
+                            if (cont.isActive) cont.resume(Triple(name, a?.adminArea, a?.countryName))
+                        }
+                        override fun onError(errorMessage: String?) {
+                            if (cont.isActive) cont.resume(Triple(null, null, null))
+                        }
+                    })
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val list = geocoder.getFromLocation(lat, lon, 1)
+                val a = list?.firstOrNull()
+                val name = a?.locality ?: a?.subAdminArea ?: a?.adminArea
+                Triple(name, a?.adminArea, a?.countryName)
+            }
         } catch (e: Exception) {
             Triple(null, null, null)
         }

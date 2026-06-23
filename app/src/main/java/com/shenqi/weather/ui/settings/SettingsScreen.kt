@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shenqi.weather.data.local.TempUnit
+import com.shenqi.weather.data.local.WidgetCityMode
 import com.shenqi.weather.data.local.WindUnit
 import com.shenqi.weather.theme.WeatherColorScheme
 import com.shenqi.weather.theme.WeatherTheme
@@ -162,6 +163,41 @@ fun SettingsScreen(
                     color = theme.textSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            SettingsGroup(title = "小组件") {
+                SegmentRow(
+                    label = "显示城市",
+                    options = listOf("当前选中", "第一座", "定位"),
+                    selectedIndex = when (settings.widgetCityMode) {
+                        WidgetCityMode.SELECTED -> 0
+                        WidgetCityMode.FIRST -> 1
+                        WidgetCityMode.LOCATION -> 2
+                    },
+                    accent = accent,
+                    onSelect = {
+                        val mode = when (it) {
+                            1 -> WidgetCityMode.FIRST
+                            2 -> WidgetCityMode.LOCATION
+                            else -> WidgetCityMode.SELECTED
+                        }
+                        viewModel.setWidgetCityMode(mode)
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            SettingsGroup(title = "通知") {
+                SwitchRow(
+                    label = "降雨提醒",
+                    sub = "检测到降水时发送通知（需授予通知权限）",
+                    checked = settings.rainAlertsEnabled,
+                    accent = accent,
+                    onCheckedChange = { viewModel.setRainAlertsEnabled(it) }
                 )
             }
 

@@ -7,6 +7,7 @@ import com.shenqi.weather.data.api.NominatimService
 import com.shenqi.weather.data.api.OpenMeteoService
 import com.shenqi.weather.data.api.PrecipStopHelper
 import com.shenqi.weather.data.local.SavedCityStore
+import com.shenqi.weather.data.local.SearchHistoryStore
 import com.shenqi.weather.data.local.SettingsStore
 import com.shenqi.weather.data.local.WeatherCacheStore
 import com.shenqi.weather.data.model.*
@@ -28,7 +29,8 @@ class WeatherRepository(
     private val caiyunService: CaiyunService,
     private val settingsStore: SettingsStore,
     private val cityStore: SavedCityStore,
-    private val cacheStore: WeatherCacheStore? = null
+    private val cacheStore: WeatherCacheStore? = null,
+    private val searchHistoryStore: SearchHistoryStore? = null
 ) {
     val savedCities: Flow<List<CityResult>> = cityStore.savedCities
 
@@ -40,6 +42,17 @@ class WeatherRepository(
 
     suspend fun saveCities(cities: List<CityResult>) {
         cityStore.saveCities(cities)
+    }
+
+    suspend fun getSearchHistory(): List<CityResult> =
+        searchHistoryStore?.getHistory() ?: emptyList()
+
+    suspend fun recordSearchCity(city: CityResult) {
+        searchHistoryStore?.addCity(city)
+    }
+
+    suspend fun clearSearchHistory() {
+        searchHistoryStore?.clear()
     }
 
     /** 城市搜索：中文优先 OSM Nominatim（县城覆盖好），并辅以 Open-Meteo 多关键词尝试 */
@@ -250,6 +263,8 @@ class WeatherRepository(
             precipProbability = precipToday,
             precipStopMinutes = precipStop.first,
             precipStopMessage = precipStop.second,
+            minutelyPrecip = minutelyPrecip,
+            uvDescription = rt.life_index?.ultraviolet?.desc?.takeIf { it.isNotBlank() },
             sunrise = astro?.sunrise?.time ?: "",
             sunset = astro?.sunset?.time ?: "",
             hourlyForecasts = hourlyItems,

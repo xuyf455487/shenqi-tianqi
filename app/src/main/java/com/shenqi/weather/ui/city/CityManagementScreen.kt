@@ -19,6 +19,10 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,13 +45,15 @@ import com.shenqi.weather.theme.softCard
 import com.shenqi.weather.ui.LocalAppSettings
 import com.shenqi.weather.ui.tempLabel
 import com.shenqi.weather.ui.components.MiniWeatherIcon
+import com.shenqi.weather.ui.home.buildShareText
 import com.shenqi.weather.ui.home.getWeatherDescription
+import com.shenqi.weather.util.ShareHelper
 import com.shenqi.weather.viewmodel.SearchUiState
 import com.shenqi.weather.viewmodel.WeatherUiState
 import com.shenqi.weather.viewmodel.WeatherViewModel
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CityManagementScreen(
     viewModel: WeatherViewModel,
@@ -58,11 +64,15 @@ fun CityManagementScreen(
     val uiState by viewModel.weatherUiState.collectAsStateWithLifecycle()
     val searchUiState by viewModel.searchUiState.collectAsStateWithLifecycle()
     var searchQuery by remember { mutableStateOf("") }
+    val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { viewModel.loadSearchHistory() }
 
     val theme = WeatherTheme.Night
     val accent = Color(0xFF4FC3F7)
 
     val context = LocalContext.current
+    val settings = LocalAppSettings.current
     val scope = rememberCoroutineScope()
     var locating by remember { mutableStateOf(false) }
     var locateError by remember { mutableStateOf<String?>(null) }
@@ -200,6 +210,33 @@ fun CityManagementScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp)
                 }
+
+                if (searchHistory.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionLabel("最近搜索", theme)
+                        Text(
+                            "清除",
+                            color = accent,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable { viewModel.clearSearchHistory() }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(searchHistory) { city ->
+                            SearchResultCard(city = city, theme = theme, accent = accent) {
+                                viewModel.addCity(city)
+                                onBackClick()
+                            }
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(16.dp))
 
                 SectionLabel("已添加城市", theme)
@@ -211,15 +248,33 @@ fun CityManagementScreen(
                     }
                     is WeatherUiState.Success -> {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(w.weatherList) { weather ->
+                            items(w.weatherList.size) { index ->
+                                val weather = w.weatherList[index]
                                 SavedCityCard(
                                     weather = weather,
                                     theme = theme,
+                                    canMoveUp = index > 0,
+                                    canMoveDown = index < w.weatherList.lastIndex,
                                     onClick = {
-                                        viewModel.selectCity(w.weatherList.indexOf(weather))
+                                        viewModel.selectCity(index)
                                         onBackClick()
                                     },
-                                    onDeleteClick = { viewModel.deleteCity(weather.city) }
+                                    onDeleteClick = { viewModel.deleteCity(weather.city) },
+                                    onMoveUp = { viewModel.moveCityUp(weather.city) },
+                                    onMoveDown = { viewModel.moveCityDown(weather.city) },
+                                    onShareClick = {
+                                        ShareHelper.shareWeather(
+                                            context,
+                                            buildShareText(
+                                                weather,
+                                                settings.tempLabel(weather.currentTemp),
+                                                settings.tempLabel(weather.feelsLike)
+                                            )
+                                        )
+                                    },
+                                    onRetryClick = if (weather.isError) {
+                                        { viewModel.retryCity(weather.city) }
+                                    } else null
                                 )
                             }
                         }
@@ -310,12 +365,19 @@ private fun SearchResultCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SavedCityCard(
     weather: WeatherState,
     theme: WeatherColorScheme,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
     onClick: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onShareClick: () -> Unit,
+    onRetryClick: (() -> Unit)? = null
 ) {
     val cityTheme = WeatherTheme.getColorScheme(weather.weatherCode, weather.isDay)
     Row(
@@ -323,7 +385,10 @@ private fun SavedCityCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(cityTheme.bgGradient)
-            .clickable { onClick() }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onShareClick
+            )
             .padding(horizontal = 18.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -338,20 +403,41 @@ private fun SavedCityCard(
             Column {
                 Text(weather.city.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    getWeatherDescription(weather.weatherCode),
+                    if (weather.isError) (weather.errorMsg ?: "加载失败") else getWeatherDescription(weather.weatherCode),
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 13.sp
                 )
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                LocalAppSettings.current.tempLabel(weather.currentTemp),
-                color = Color.White,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Thin,
-                modifier = Modifier.padding(end = 8.dp)
-            )
+            if (!weather.isError) {
+                Text(
+                    LocalAppSettings.current.tempLabel(weather.currentTemp),
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Thin,
+                    modifier = Modifier.padding(end = 4.dp)
+                )
+            }
+            Column {
+                IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "上移", tint = Color.White.copy(alpha = if (canMoveUp) 0.85f else 0.3f))
+                }
+                IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "下移", tint = Color.White.copy(alpha = if (canMoveDown) 0.85f else 0.3f))
+                }
+            }
+            if (onRetryClick != null) {
+                Text(
+                    "重试",
+                    color = Color(0xFFFFD54F),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable { onRetryClick() }
+                        .padding(horizontal = 6.dp)
+                )
+            }
             IconButton(onClick = onDeleteClick, modifier = Modifier.size(36.dp)) {
                 Icon(
                     Icons.Default.DeleteOutline,

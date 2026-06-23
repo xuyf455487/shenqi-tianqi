@@ -34,10 +34,10 @@ class WeatherViewModelTest {
 
     @Test
     fun testGetAqiCategory() {
-        assertEquals("优秀", getAqiCategory(10))
-        assertEquals("优秀", getAqiCategory(50))
-        assertEquals("良好", getAqiCategory(51))
-        assertEquals("良好", getAqiCategory(100))
+        assertEquals("优", getAqiCategory(10))
+        assertEquals("优", getAqiCategory(50))
+        assertEquals("良", getAqiCategory(51))
+        assertEquals("良", getAqiCategory(100))
         assertEquals("轻度污染", getAqiCategory(101))
         assertEquals("轻度污染", getAqiCategory(150))
         assertEquals("中度污染", getAqiCategory(151))
@@ -55,9 +55,9 @@ class WeatherViewModelTest {
 
     @Test
     fun testGetAqiAdvice() {
-        assertEquals("空气质量极佳，非常适合开展户外活动。", getAqiAdvice(25))
-        assertEquals("空气质量可以接受，敏感人群适当注意防御。", getAqiAdvice(75))
-        assertEquals("敏感人群可能有健康反应，减少长时间户外逗留。", getAqiAdvice(125))
-        assertEquals("空气质量较差，建议佩戴口罩，关闭门窗。", getAqiAdvice(225))
+        assertEquals("空气质量极佳，非常适合户外活动", getAqiAdvice(25))
+        assertEquals("空气质量可接受，敏感人群需注意", getAqiAdvice(75))
+        assertEquals("敏感人群应减少长时间户外活动", getAqiAdvice(125))
+        assertEquals("建议佩戴口罩，关闭门窗", getAqiAdvice(225))
     }
 }

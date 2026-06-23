@@ -4,13 +4,6 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
-import java.util.Properties
-
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) load(file.inputStream())
-}
-
 android {
     namespace = "com.shenqi.weather"
     compileSdk = 36
@@ -18,18 +11,14 @@ android {
         applicationId = "com.shenqi.weather"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
-        buildConfigField(
-            "String",
-            "CAIYUN_TOKEN_DEFAULT",
-            "\"${localProperties.getProperty("caiyun.token", "")}\""
-        )
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -39,7 +28,6 @@ android {
     }
     buildFeatures {
       compose = true
-      buildConfig = true
       aidl = false
       shaders = false
     }
@@ -112,6 +100,12 @@ dependencies {
   // Glance for home-screen App Widget
   implementation(libs.androidx.glance.appwidget)
   implementation(libs.androidx.glance.material3)
+
+  // DI & background work
+  implementation(libs.koin.android)
+  implementation(libs.koin.androidx.compose)
+  implementation(libs.koin.androidx.workmanager)
+  implementation(libs.androidx.work.runtime.ktx)
 
   // Compose Material Icons
   implementation("androidx.compose.material:material-icons-core")

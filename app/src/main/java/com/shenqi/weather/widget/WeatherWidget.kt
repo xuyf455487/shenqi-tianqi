@@ -29,16 +29,21 @@ import com.shenqi.weather.MainActivity
 import com.shenqi.weather.data.local.SettingsStore
 import com.shenqi.weather.data.local.WeatherCacheStore
 import com.shenqi.weather.data.model.WeatherState
+import com.shenqi.weather.ui.home.getAqiCategory
 import com.shenqi.weather.ui.home.getWeatherDescription
 import com.shenqi.weather.ui.tempLabel
+import com.shenqi.weather.util.WidgetCityResolver
 import kotlinx.coroutines.flow.first
 
 class WeatherWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val cache = WeatherCacheStore(context).load()
-        val settings = SettingsStore(context).settings.first()
-        val current = cache?.first?.firstOrNull()
+        val cacheStore = WeatherCacheStore(context)
+        val settingsStore = SettingsStore(context)
+        val cache = cacheStore.load()
+        val settings = settingsStore.settings.first()
+        val current = cache?.first?.let { WidgetCityResolver.resolve(it, settingsStore) }
+        val stale = cache?.second?.let { cacheStore.isStale(it) } ?: false
 
         provideContent {
             Column(
@@ -56,14 +61,14 @@ class WeatherWidget : GlanceAppWidget() {
                         style = TextStyle(color = ColorProvider(Color.White), fontSize = 14.sp)
                     )
                 } else {
-                    WidgetBody(current, settings.tempLabel(current.currentTemp))
+                    WidgetBody(current, settings.tempLabel(current.currentTemp), stale)
                 }
             }
         }
     }
 
     @Composable
-    private fun WidgetBody(data: WeatherState, tempLabel: String) {
+    private fun WidgetBody(data: WeatherState, tempLabel: String, stale: Boolean) {
         val white = ColorProvider(Color.White)
         val dim = ColorProvider(Color(0xCCFFFFFF))
         Text(
@@ -80,6 +85,21 @@ class WeatherWidget : GlanceAppWidget() {
                 getWeatherDescription(data.weatherCode),
                 style = TextStyle(color = dim, fontSize = 13.sp)
             )
+        }
+        if (data.aqi > 0) {
+            Spacer(GlanceModifier.height(4.dp))
+            Text(
+                "AQI ${data.aqi} · ${getAqiCategory(data.aqi)}",
+                style = TextStyle(color = dim, fontSize = 12.sp)
+            )
+        }
+        data.precipStopMessage?.let { msg ->
+            Spacer(GlanceModifier.height(4.dp))
+            Text(msg, style = TextStyle(color = dim, fontSize = 11.sp))
+        }
+        if (stale) {
+            Spacer(GlanceModifier.height(4.dp))
+            Text("数据可能过期", style = TextStyle(color = ColorProvider(Color(0xFFFFB74D)), fontSize = 10.sp))
         }
     }
 }

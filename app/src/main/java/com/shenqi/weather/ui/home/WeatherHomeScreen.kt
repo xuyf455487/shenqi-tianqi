@@ -71,9 +71,14 @@ import com.shenqi.weather.ui.components.SkyBackground
 import com.shenqi.weather.ui.components.WeatherEffectsContainer
 import com.shenqi.weather.ui.components.WeatherIcon
 import com.shenqi.weather.ui.components.weatherIconType
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.platform.LocalContext
+import com.shenqi.weather.ui.components.DailyTempLineChart
+import com.shenqi.weather.ui.components.MinutelyPrecipChart
+import com.shenqi.weather.util.ShareHelper
 import com.shenqi.weather.viewmodel.WeatherUiState
 import com.shenqi.weather.viewmodel.WeatherViewModel
-import androidx.compose.foundation.ExperimentalFoundationApi
 import kotlinx.coroutines.flow.drop
 import java.util.Calendar
 
@@ -137,7 +142,9 @@ fun WeatherHomeScreen(
                             cityCount = weatherList.size,
                             currentPage = page,
                             lastUpdated = lastUpdated,
-                            onRefreshClick = { viewModel.refreshWeather() }
+                            isCacheStale = state.isCacheStale,
+                            onRefreshClick = { viewModel.refreshWeather() },
+                            onRetryCity = { viewModel.retryCity(weatherList[page].city) }
                         )
                     }
                 }
@@ -153,9 +160,12 @@ private fun WeatherPageContent(
     cityCount: Int,
     currentPage: Int,
     lastUpdated: Long,
-    onRefreshClick: () -> Unit
+    isCacheStale: Boolean,
+    onRefreshClick: () -> Unit,
+    onRetryCity: () -> Unit
 ) {
     val settings = LocalAppSettings.current
+    val context = LocalContext.current
     val theme = if (settings.forceDark) WeatherTheme.Night
         else WeatherTheme.getColorScheme(data.weatherCode, data.isDay)
     val skyIsDay = if (settings.forceDark) false else data.isDay
@@ -165,30 +175,60 @@ private fun WeatherPageContent(
         WeatherEffectsContainer(weatherCode = data.weatherCode)
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar(data = data, theme = theme, onManageCitiesClick = onManageCitiesClick)
+            TopBar(
+                data = data,
+                theme = theme,
+                onManageCitiesClick = onManageCitiesClick,
+                onShareClick = {
+                    ShareHelper.shareWeather(
+                        context,
+                        buildShareText(
+                            data,
+                            settings.tempLabel(data.currentTemp),
+                            settings.tempLabel(data.feelsLike)
+                        )
+                    )
+                }
+            )
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item { HeroSection(data = data, theme = theme, lastUpdated = lastUpdated) }
+                item { HeroSection(data = data, theme = theme, lastUpdated = lastUpdated, isCacheStale = isCacheStale) }
 
                 if (cityCount > 1) {
                     item { PageDots(cityCount = cityCount, currentPage = currentPage, theme = theme) }
                 }
 
                 if (data.isError) {
-                    item { ErrorCard(data = data, theme = theme, onRefreshClick = onRefreshClick) }
+                    item { ErrorCard(data = data, theme = theme, onRefreshClick = onRetryCity) }
                 } else {
-                    item { EntranceItem(0) { HourlySection(data = data, theme = theme) } }
-                    if (data.sunrise.isNotBlank() && data.sunset.isNotBlank()) {
-                        item { EntranceItem(1) { SunArcCard(data = data, theme = theme) } }
+                    if (data.minutelyPrecip.isNotEmpty()) {
+                        item { EntranceItem(0) { MinutelyPrecipChart(data.minutelyPrecip, theme) } }
                     }
-                    item { EntranceItem(2) { DailySection(data = data, theme = theme) } }
-                    item { EntranceItem(3) { LifeIndexSection(data = data, theme = theme) } }
-                    item { EntranceItem(4) { AqiCard(data = data, theme = theme) } }
-                    item { EntranceItem(5) { MetricsGrid(data = data, theme = theme) } }
+                    item { EntranceItem(1) { HourlySection(data = data, theme = theme) } }
+                    if (data.dailyForecasts.size >= 2) {
+                        item {
+                            EntranceItem(2) {
+                                DailyTempLineChart(
+                                    maxTemps = data.dailyForecasts.map { it.tempMax },
+                                    minTemps = data.dailyForecasts.map { it.tempMin },
+                                    dayLabels = data.dailyForecasts.map { it.dayName },
+                                    theme = theme,
+                                    tempFormatter = { settings.tempLabel(it) }
+                                )
+                            }
+                        }
+                    }
+                    if (data.sunrise.isNotBlank() && data.sunset.isNotBlank()) {
+                        item { EntranceItem(3) { SunArcCard(data = data, theme = theme) } }
+                    }
+                    item { EntranceItem(4) { DailySection(data = data, theme = theme) } }
+                    item { EntranceItem(5) { LifeIndexSection(data = data, theme = theme) } }
+                    item { EntranceItem(6) { AqiCard(data = data, theme = theme) } }
+                    item { EntranceItem(7) { MetricsGrid(data = data, theme = theme) } }
                 }
             }
         }
@@ -219,7 +259,8 @@ private fun EntranceItem(index: Int, content: @Composable () -> Unit) {
 private fun TopBar(
     data: WeatherState,
     theme: WeatherColorScheme,
-    onManageCitiesClick: () -> Unit
+    onManageCitiesClick: () -> Unit,
+    onShareClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -253,6 +294,13 @@ private fun TopBar(
             }
         }
         IconButton(
+            onClick = onShareClick,
+            modifier = Modifier.background(theme.cardBackground, CircleShape)
+        ) {
+            Icon(Icons.Default.Share, contentDescription = "分享天气", tint = theme.textPrimary)
+        }
+        Spacer(Modifier.width(8.dp))
+        IconButton(
             onClick = onManageCitiesClick,
             modifier = Modifier.background(theme.cardBackground, CircleShape)
         ) {
@@ -262,7 +310,12 @@ private fun TopBar(
 }
 
 @Composable
-private fun HeroSection(data: WeatherState, theme: WeatherColorScheme, lastUpdated: Long) {
+private fun HeroSection(
+    data: WeatherState,
+    theme: WeatherColorScheme,
+    lastUpdated: Long,
+    isCacheStale: Boolean
+) {
     val settings = LocalAppSettings.current
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -320,7 +373,7 @@ private fun HeroSection(data: WeatherState, theme: WeatherColorScheme, lastUpdat
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
-                text = getGreeting(data.weatherCode, data.isDay, data.currentTemp.toInt()),
+                text = getGreeting(data),
                 color = theme.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
@@ -329,9 +382,10 @@ private fun HeroSection(data: WeatherState, theme: WeatherColorScheme, lastUpdat
 
         if (lastUpdated > 0L) {
             Spacer(Modifier.height(8.dp))
+            val staleHint = if (isCacheStale) " · 数据可能过期" else ""
             Text(
-                text = "最近更新 ${formatClock(lastUpdated)} · 下拉刷新",
-                color = theme.textSecondary.copy(alpha = 0.8f),
+                text = "最近更新 ${formatClock(lastUpdated)}$staleHint · 下拉刷新",
+                color = if (isCacheStale) Color(0xFFFFB74D).copy(alpha = 0.9f) else theme.textSecondary.copy(alpha = 0.8f),
                 fontSize = 11.sp
             )
         }
@@ -565,7 +619,7 @@ private fun computeLifeIndices(data: WeatherState): List<LifeIndex> {
 
     return listOf(
         LifeIndex("\uD83D\uDC55", "穿衣", clothing),
-        LifeIndex("\uD83E\uDDF4", "紫外线", uvLevel(data.uvIndex)),
+        LifeIndex("\uD83E\uDDF4", "紫外线", data.uvDescription ?: uvLevel(data.uvIndex)),
         LifeIndex("\uD83C\uDFC3", "运动", sport),
         LifeIndex("\uD83D\uDE97", "洗车", carwash),
         LifeIndex("\uD83E\uDD27", "感冒", cold),
@@ -957,91 +1011,6 @@ private fun PillButton(
             Spacer(Modifier.width(6.dp))
         }
         Text(text, color = Color(0xFF1A1A2E), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-// ---- 天气文案与 AQI 工具函数 ----
-
-fun getWeatherDescription(code: Int): String = when (code) {
-    0 -> "晴天"
-    1 -> "晴间多云"
-    2 -> "多云"
-    3 -> "阴天"
-    45, 48 -> "雾天"
-    51 -> "毛毛雨"
-    53 -> "小毛毛雨"
-    55 -> "毛毛雨"
-    61 -> "小雨"
-    63 -> "中雨"
-    65 -> "大雨"
-    71 -> "小雪"
-    73 -> "中雪"
-    75 -> "大雪"
-    77 -> "小冰雹"
-    80, 81, 82 -> "骤雨"
-    85, 86 -> "阵雪"
-    95 -> "雷阵雨"
-    96 -> "雷阵雨伴有冰雹"
-    99 -> "雷阵雨伴有大冰雹"
-    else -> "多云"
-}
-
-fun getAqiCategory(aqi: Int): String = when {
-    aqi <= 50 -> "优"
-    aqi <= 100 -> "良"
-    aqi <= 150 -> "轻度污染"
-    aqi <= 200 -> "中度污染"
-    else -> "重度污染"
-}
-
-fun getAqiColor(aqi: Int): Color = when {
-    aqi <= 50 -> Color(0xFF22C55E)
-    aqi <= 100 -> Color(0xFFEAB308)
-    aqi <= 150 -> Color(0xFFF97316)
-    else -> Color(0xFFEF4444)
-}
-
-fun getAqiAdvice(aqi: Int): String = when {
-    aqi <= 50 -> "空气质量极佳，非常适合户外活动"
-    aqi <= 100 -> "空气质量可接受，敏感人群需注意"
-    aqi <= 150 -> "敏感人群应减少长时间户外活动"
-    else -> "建议佩戴口罩，关闭门窗"
-}
-
-/** 把毫秒时间戳格式化为当天 HH:mm */
-private fun formatClock(millis: Long): String {
-    val cal = Calendar.getInstance().apply { timeInMillis = millis }
-    val h = cal.get(Calendar.HOUR_OF_DAY)
-    val m = cal.get(Calendar.MINUTE)
-    return "%02d:%02d".format(h, m)
-}
-
-fun uvLevel(uv: Double): String = when {
-    uv < 3 -> "较弱"
-    uv < 6 -> "中等"
-    uv < 8 -> "较强"
-    uv < 11 -> "很强"
-    else -> "极强"
-}
-
-/** 根据天气、昼夜与温度生成一句俏皮的问候语 */
-fun getGreeting(code: Int, isDay: Boolean, temp: Int): String {
-    if (!isDay) return when (code) {
-        0, 1 -> "夜空清朗，记得早点休息 🌙"
-        95, 96, 99 -> "雷雨夜，待在家里最安心 ⚡"
-        51, 53, 55, 61, 63, 65, 80, 81, 82 -> "夜雨绵绵，盖好被子别着凉 🌧"
-        71, 73, 75, 77, 85, 86 -> "夜里飘雪，注意保暖呀 ❄️"
-        else -> "晚安，做个好梦 😴"
-    }
-    return when (code) {
-        0, 1 -> if (temp >= 30) "阳光火辣，记得防晒补水 ☀️" else "阳光正好，适合出门走走 ☀️"
-        2 -> "云朵作伴，是个舒服的好天气 ⛅"
-        3 -> "天色微阴，心情也要晴朗哦 ☁️"
-        45, 48 -> "雾气朦胧，出行注意安全 🌫️"
-        51, 53, 55, 61, 63, 65, 80, 81, 82 -> "记得带伞，别被雨淋湿啦 ☔"
-        71, 73, 75, 77, 85, 86 -> "下雪啦，穿暖一点出门吧 ❄️"
-        95, 96, 99 -> "有雷阵雨，尽量减少外出 ⛈️"
-        else -> "今天也要元气满满呀 ✨"
     }
 }
 

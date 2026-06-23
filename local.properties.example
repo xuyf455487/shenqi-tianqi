@@ -1,0 +1,6 @@
+## Android SDK path (Gradle / Android Studio 自动生成，勿提交)
+sdk.dir=/path/to/Android/sdk
+
+## 彩云 Token 仅用于本地开发备忘，不会被编译进 App。
+## 请在 App 内「设置 → 彩云 Token」填写，或自行记在安全的地方。
+# caiyun.token=YOUR_TOKEN_HERE

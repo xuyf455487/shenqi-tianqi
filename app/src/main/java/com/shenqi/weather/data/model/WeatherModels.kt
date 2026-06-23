@@ -88,6 +88,10 @@ data class WeatherState(
     val precipStopMinutes: Int? = null,
     /** 短临渐停文案，如「约23分钟后雨渐停」 */
     val precipStopMessage: String? = null,
+    /** 分钟级降水强度（0~1），彩云 minutely 数据 */
+    val minutelyPrecip: List<Double> = emptyList(),
+    /** 彩云紫外线文字描述 */
+    val uvDescription: String? = null,
     val sunrise: String = "",
     val sunset: String = "",
     val hourlyForecasts: List<HourlyForecastItem>,

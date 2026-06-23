@@ -2,23 +2,25 @@ package com.shenqi.weather.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.shenqi.weather.data.local.SettingsStore
+import com.shenqi.weather.data.local.WeatherCacheStore
 import com.shenqi.weather.data.model.CityResult
 import com.shenqi.weather.data.model.WeatherState
-import com.shenqi.weather.data.local.SettingsStore
 import com.shenqi.weather.data.repository.WeatherRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 
 sealed interface WeatherUiState {
     object Loading : WeatherUiState
     data class Success(
         val weatherList: List<WeatherState>,
-        val selectedIndex: Int
+        val selectedIndex: Int,
+        val isCacheStale: Boolean = false
     ) : WeatherUiState
     data class Error(val message: String) : WeatherUiState
 }
@@ -32,7 +34,8 @@ sealed interface SearchUiState {
 
 class WeatherViewModel(
     private val repository: WeatherRepository,
-    private val settingsStore: SettingsStore
+    private val settingsStore: SettingsStore,
+    private val cacheStore: WeatherCacheStore
 ) : ViewModel() {
 
     private val _selectedIndex = MutableStateFlow(0)
@@ -41,21 +44,24 @@ class WeatherViewModel(
     private val _searchUiState = MutableStateFlow<SearchUiState>(SearchUiState.Idle)
     val searchUiState: StateFlow<SearchUiState> = _searchUiState.asStateFlow()
 
-    // 最近更新时间（毫秒），0 表示尚未更新
+    private val _searchHistory = MutableStateFlow<List<CityResult>>(emptyList())
+    val searchHistory: StateFlow<List<CityResult>> = _searchHistory.asStateFlow()
+
     private val _lastUpdated = MutableStateFlow(0L)
     val lastUpdated: StateFlow<Long> = _lastUpdated.asStateFlow()
 
-    // 下拉刷新进行中标记
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
-    // 内存刷新触发事件，支持下拉刷新/点击重试时强制发起网络抓取
     private val _refreshEvent = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
 
-    /**
-     * 合成天气主状态流。当本地收藏城市列表变化时，自动并发拉取各个城市的气象数据。
-     * 联网前先展示本地缓存（离线可看 + 冷启动秒开），联网成功后写入缓存。
-     */
+    init {
+        viewModelScope.launch {
+            _selectedIndex.value = settingsStore.settings.first().selectedCityIndex
+        }
+        loadSearchHistory()
+    }
+
     val weatherUiState: StateFlow<WeatherUiState> = combine(
         repository.savedCities.distinctUntilChanged { old, new ->
             old.map { it.id } == new.map { it.id }
@@ -67,29 +73,40 @@ class WeatherViewModel(
                 flowOf<WeatherUiState>(WeatherUiState.Error("目前还没有收藏的城市"))
             } else {
                 flow {
-                    // 1. 先尝试展示与当前城市匹配的缓存，避免白屏
                     val cached = repository.loadCache()
                     val cityIds = cities.map { it.id }.toSet()
                     val cachedMatched = cached?.first
                         ?.filter { it.city.id in cityIds }
                         ?.sortedBy { cities.indexOfFirst { c -> c.id == it.city.id } }
+                    val stale = cached?.second?.let { cacheStore.isStale(it) } ?: false
+
                     if (cachedMatched != null && cachedMatched.map { it.city.id } == cities.map { it.id }) {
                         _lastUpdated.value = cached.second
-                        emit(WeatherUiState.Success(cachedMatched, _selectedIndex.value.coerceIn(0, cities.size - 1)))
+                        emit(
+                            WeatherUiState.Success(
+                                cachedMatched,
+                                _selectedIndex.value.coerceIn(0, cities.size - 1),
+                                isCacheStale = stale
+                            )
+                        )
                     } else {
                         emit(WeatherUiState.Loading)
                     }
 
-                    // 2. 联网拉取最新数据
                     try {
                         val weatherStates = fetchAllCities(cities)
                         val now = System.currentTimeMillis()
                         repository.saveCache(weatherStates, now)
                         _lastUpdated.value = now
-                        emit(WeatherUiState.Success(weatherStates, _selectedIndex.value.coerceIn(0, cities.size - 1)))
+                        emit(
+                            WeatherUiState.Success(
+                                weatherStates,
+                                _selectedIndex.value.coerceIn(0, cities.size - 1),
+                                isCacheStale = false
+                            )
+                        )
                     } catch (e: Exception) {
                         e.printStackTrace()
-                        // 若已有缓存在展示，则保留缓存；否则报错
                         if (cachedMatched == null) {
                             emit(WeatherUiState.Error("气象数据获取失败: ${e.localizedMessage ?: "网络异常"}"))
                         }
@@ -105,16 +122,11 @@ class WeatherViewModel(
             initialValue = WeatherUiState.Loading
         )
 
-    /**
-     * 选择当前查看的城市索引
-     */
     fun selectCity(index: Int) {
         _selectedIndex.value = index
+        viewModelScope.launch { settingsStore.setSelectedCityIndex(index) }
     }
 
-    /**
-     * 输入关键字查询城市
-     */
     fun searchCities(query: String) {
         if (query.isBlank()) {
             _searchUiState.value = SearchUiState.Idle
@@ -131,24 +143,21 @@ class WeatherViewModel(
         }
     }
 
-    /**
-     * 添加城市到本地 DataStore 收藏列表
-     */
     fun addCity(city: CityResult) {
         viewModelScope.launch {
             val currentCities = repository.savedCities.first()
             if (currentCities.none { it.id == city.id }) {
                 val newList = currentCities + city
                 repository.saveCities(newList)
-                _selectedIndex.value = newList.size - 1 // 添加后默认切到新城市
+                _selectedIndex.value = newList.size - 1
+                settingsStore.setSelectedCityIndex(newList.size - 1)
             }
+            repository.recordSearchCity(city)
+            loadSearchHistory()
             _searchUiState.value = SearchUiState.Idle
         }
     }
 
-    /**
-     * 添加或更新"当前定位"城市：若已存在同 id 则替换其坐标，并切换到该城市
-     */
     fun addOrUpdateLocatedCity(city: CityResult) {
         viewModelScope.launch {
             val currentCities = repository.savedCities.first()
@@ -156,38 +165,97 @@ class WeatherViewModel(
             val newList = listOf(city) + without
             repository.saveCities(newList)
             _selectedIndex.value = 0
+            settingsStore.setSelectedCityIndex(0)
+            repository.recordSearchCity(city)
+            loadSearchHistory()
         }
     }
 
-    /**
-     * 在本地 DataStore 收藏列表中删除指定城市
-     */
     fun deleteCity(city: CityResult) {
         viewModelScope.launch {
             val currentCities = repository.savedCities.first()
             val newList = currentCities.filterNot { it.id == city.id }
             repository.saveCities(newList)
-            
-            // 校正当前选中的城市索引
             val oldIndex = _selectedIndex.value
             if (oldIndex >= newList.size) {
-                _selectedIndex.value = (newList.size - 1).coerceAtLeast(0)
+                val newIndex = (newList.size - 1).coerceAtLeast(0)
+                _selectedIndex.value = newIndex
+                settingsStore.setSelectedCityIndex(newIndex)
             }
         }
     }
 
-    /**
-     * 刷新天气数据
-     */
+    fun moveCityUp(city: CityResult) {
+        reorderCity(city, -1)
+    }
+
+    fun moveCityDown(city: CityResult) {
+        reorderCity(city, +1)
+    }
+
+    private fun reorderCity(city: CityResult, delta: Int) {
+        viewModelScope.launch {
+            val list = repository.savedCities.first().toMutableList()
+            val index = list.indexOfFirst { it.id == city.id }
+            if (index < 0) return@launch
+            val target = index + delta
+            if (target !in list.indices) return@launch
+            val item = list.removeAt(index)
+            list.add(target, item)
+            repository.saveCities(list)
+            when (val state = weatherUiState.value) {
+                is WeatherUiState.Success -> {
+                    val selectedId = state.weatherList.getOrNull(_selectedIndex.value)?.city?.id
+                    val newIndex = list.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+                    selectCity(newIndex)
+                }
+                else -> Unit
+            }
+            refreshWeather()
+        }
+    }
+
+    fun retryCity(city: CityResult) {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                val fresh = repository.getWeatherState(city)
+                val current = when (val s = weatherUiState.value) {
+                    is WeatherUiState.Success -> s.weatherList.toMutableList()
+                    else -> return@launch
+                }
+                val idx = current.indexOfFirst { it.city.id == city.id }
+                if (idx >= 0) {
+                    current[idx] = fresh
+                    val now = System.currentTimeMillis()
+                    repository.saveCache(current, now)
+                    _lastUpdated.value = now
+                    _refreshEvent.emit(Unit)
+                }
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
     fun refreshWeather() {
         _isRefreshing.value = true
         _refreshEvent.tryEmit(Unit)
     }
 
-    /**
-     * 彩云 API 有严格频率限制，多城市并行请求会触发 Rate limit。
-     * 使用彩云时改为串行拉取并间隔；Open-Meteo 仍可并行。
-     */
+    fun loadSearchHistory() {
+        viewModelScope.launch {
+            _searchHistory.value = repository.getSearchHistory()
+        }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch {
+            repository.clearSearchHistory()
+            _searchHistory.value = emptyList()
+        }
+    }
+
     private suspend fun fetchAllCities(cities: List<CityResult>): List<WeatherState> {
         val useCaiyun = settingsStore.settings.first().useCaiyun
         return if (useCaiyun) {
