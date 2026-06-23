@@ -4,3 +4,9 @@ sdk.dir=/path/to/Android/sdk
 ## 彩云 Token 仅用于本地开发备忘，不会被编译进 App。
 ## 请在 App 内「设置 → 彩云 Token」填写，或自行记在安全的地方。
 # caiyun.token=YOUR_TOKEN_HERE
+
+## Release 签名（keystore 与密码仅保存在本机，勿提交）
+# RELEASE_STORE_FILE=keystore/shenqi-release.jks
+# RELEASE_STORE_PASSWORD=your_store_password
+# RELEASE_KEY_ALIAS=shenqi
+# RELEASE_KEY_PASSWORD=your_key_password
