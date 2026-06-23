@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 太阳光芒 -->
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M91,32 L96,32 L96,34 L91,34 Z" />
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M85.5,20.5 L88.5,17.5 L90,19 L87,22 Z" />
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M76,17 L76,12 L78,12 L78,17 Z" />
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M66.5,20.5 L64,18 L65.5,16.5 L68,19 Z" />
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M61,32 L56,32 L56,34 L61,34 Z" />
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M66.5,43.5 L65,45 L63.5,43.5 L66,41 Z" />
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M76,47 L76,52 L78,52 L78,47 Z" />
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M85.5,43.5 L88,41 L89.5,42.5 L87,45 Z" />
+
+    <!-- 太阳主体 -->
+    <path
+        android:fillColor="#FFFFD54F"
+        android:pathData="M76,32m-13,0a13,13 0 1,1 26,0a13,13 0 1,1 -26,0" />
+    <path
+        android:fillColor="#FFFFEE58"
+        android:pathData="M76,32m-8,0a8,8 0 1,1 16,0a8,8 0 1,1 -16,0" />
+
+    <!-- 云朵 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M26,62
+            C26,54 34,50 44,52
+            C48,44 58,44 66,50
+            C76,46 84,52 84,60
+            C84,68 76,72 66,70
+            H 40
+            C 32,72 26,68 26,62 Z" />
+    <path
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M38,58
+            C38,54 42,52 48,53
+            C50,50 56,50 60,53
+            C66,51 70,54 70,58
+            C70,62 66,64 60,63
+            C56,65 48,65 44,63
+            C40,64 38,62 38,58 Z" />
+
+    <!-- 神奇小星星点缀 -->
+    <path
+        android:fillColor="#FF4FC3F7"
+        android:pathData="M48,44 L49.2,47 L52.5,47 L49.8,49 L50.8,52.2 L48,50.2 L45.2,52.2 L46.2,49 L43.5,47 L46.8,47 Z" />
+</vector>
